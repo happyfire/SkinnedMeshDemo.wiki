@@ -87,7 +87,7 @@ Skinned Mesh中文一般称作骨骼蒙皮动画，正如其名，这种动画�
 在一些文章中往往会提到关节和骨骼，那么关节是什么?骨骼又是什么？下图是一个手臂的骨骼层次的示例。
 
  
-
+![](http://p.blog.csdn.net/images/p_blog_csdn_net/n5/EntryImages/20081019/bonejoint.PNG)
 
 
 
