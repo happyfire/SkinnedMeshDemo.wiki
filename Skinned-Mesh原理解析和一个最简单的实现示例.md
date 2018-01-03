@@ -545,7 +545,7 @@ Vworld = Vmesh * BoneOffsetMatrix1 * CombindMatrix1 * Weight1
 
 这个例子做了尽可能的简化，只包含一个cpp文件，使用OpenGL和GLUT作为渲染器和框架，仅有400多行代码。例子中手工创建了一个骨骼层次和Mesh,手工设置Skin info并自动计算BoneOffset，使用程序控制骨骼平移演示了骨骼层次的运动和骨骼影响下Mesh顶点的运动，例子中甚至没有使用矩阵。本例子仅作理解骨骼动画之用。
 
- 
+ ![](http://p.blog.csdn.net/images/p_blog_csdn_net/n5/EntryImages/20081019/skmeshdemo.PNG)
 
  
 
