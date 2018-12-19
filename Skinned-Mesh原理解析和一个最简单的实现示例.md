@@ -36,9 +36,10 @@ Version:1.00 Date:2008-10-19
 
  
 
-讲述骨骼动画的资料很多，但大部分都是针对DX8或DX9的SkinnedMesh进行讲解。我觉得对于骨骼动画初学者增加了不必要的负担，还没有理解骨骼动画的实质就已被DX复杂的架构搞得晕头转向了。这篇文章把注意力集中在骨骼动画的基本组成结构和原理上，并实现了一个最简单纯手工的自定义骨骼动画例子帮助理解（使用最简单的OpenGL指令，甚至没有使用矩阵）。这篇文章在我学习理解骨骼动画的过程中逐步完善，是对这个技术的理解总结，属于学习笔记。学习过程中参考了很多资料，其中给我启发最大的是Frank Luna写的”Skinned Mesh Character Animation with Direct3D 9.0c”。由于本人自身也是初学者，所以错误和不精确的地方在所难免，欢迎指正和讨论，请发邮件到happyfirecn@yahoo.com.cn
+讲述骨骼动画的资料很多，但大部分都是针对DX8或DX9的SkinnedMesh进行讲解。我觉得对于骨骼动画初学者增加了不必要的负担，还没有理解骨骼动画的实质就已被DX复杂的架构搞得晕头转向了。这篇文章把注意力集中在骨骼动画的基本组成结构和原理上，并实现了一个最简单纯手工的自定义骨骼动画例子帮助理解（使用最简单的OpenGL指令，甚至没有使用矩阵）。这篇文章在我学习理解骨骼动画的过程中逐步完善，是对这个技术的理解总结，属于学习笔记。学习过程中参考了很多资料，其中给我启发最大的是Frank Luna写的”Skinned Mesh Character Animation with Direct3D 9.0c”。由于本人自身也是初学者，所以错误和不精确的地方在所难免，欢迎指正和讨论，请发邮件到psbox#qq.com
 
-或加入3DGameStudy邮件列表：http://happyfire.googlepages.com/3dgamestudymaillist。另外文本不涉及任何高级骨骼动画技术，也不涉及DX架构的SkinnedMesh技术和硬件加速，但本文中会引用SkinnedMesh中的约定俗成的名词，如Transform Matrix，Bone Offset Matrix等。
+或加入3DGameStudy邮件列表：http://happyfire.googlepages.com/3dgamestudymaillist。
+另外文本不涉及任何高级骨骼动画技术，也不涉及DX架构的SkinnedMesh技术和硬件加速，但本文中会引用SkinnedMesh中的约定俗成的名词，如Transform Matrix，Bone Offset Matrix等。
 
  
 
@@ -98,7 +99,7 @@ Skinned Mesh中文一般称作骨骼蒙皮动画，正如其名，这种动画�
  
 
 经过一段长篇大论，我们终于清楚骨骼和骨骼层次是啥了，但是为什么要将骨骼组织成层次结构呢？答案是为了做动画方便，设想如果只有一块骨骼，那么让他动起来就太简单了，动画每一帧直接指定他的位置即可。如果是n块呢？通过组成一个层次结构，就可以通过父骨骼控制子骨骼的运动，牵一发而动全身，改变某骨骼时并不需要设置其下子骨骼的位置，子骨骼的位置会通过计算自动得到。上文已经说过，父子骨骼之间的关系可以理解为，子骨骼位于父骨骼的坐标系中。我们知道物体在坐标系中可以做平移变换，以及自身的旋转和缩放变换。子骨骼在父骨骼的坐标系中也可以做这些变换来改变自己在其父骨骼坐标系中的位置和朝向等。那么如何表示呢？由于4X4矩阵可以同时表示上述三种变换，所以一般描述骨骼在其父骨骼坐标系中的变换时使用一个矩阵，也就是DirectX SkinnedMesh中的FrameTransformMatrix。实际上这不是唯一的方法，但应该是公认的方法，因为矩阵不光可以同时表示多种变换还可以方便的通过连乘进行变换的组合，这在层次结构中非常方便。在本文的例子-最简单的skinned mesh实例中，我只演示了平移变换，所以只用一个3d坐标就可以表示子骨骼在父骨骼中的位置。下面是Bone Class最初的定义：
-
+```
 class Bone
 
 {
@@ -108,34 +109,19 @@ public:
        float m_x, m_y, m_z;//这个坐标是定义在父骨骼坐标系中的
 
 };
-
+```
 OK,除了使用矩阵，坐标或某东西描述子骨骼的位置，我们的Bone Class定义中还需要一些指针来建立层次结构，也就是说我们要能通过父骨骼找到子骨骼或反之。问题是我们需要什么指针呢？从父指向子还是反之？结论是看你需要怎么用了。如果使用矩阵，需要将父子骨骼矩阵级联相乘，无论你的矩阵是左乘列向量还是右乘行向量，从哪边开始乘不重要，只要乘法中父子矩阵的左右位置正确，所以可以在骨骼中只存放指向父的指针，从子到父每次得到父矩阵循环相乘。也可以像DX中那样从根开始相乘并递归。在文本的DEMO中由于没用矩阵，直接使用坐标相加计算坐标，所以要指定父的位置，然后计算出子的位置，那么需要在Bone Class中加入子骨骼的指针，因为子骨骼有n个，所以需要n个指针吗？不一定，看看DirectX的做法，只需要两个就搞定了，指向第一子的和指向兄弟骨骼的。这样事先就不需要知道有多少子了。下面是修改后的Bone Class：
-
- 
-
+```
 class Bone
-
 {
-
     Bone* m_pSibling;
-
     Bone* m_pFirstChild;
-
     float m_x, m_y, m_z;//pos in its parent's space 
-
- 
-
     float m_wx, m_wy, m_wz; //pos in world space
-
 };
-
- 
+```
 
 同时增加了一组坐标，存放计算好的世界坐标系坐标。
-
- 
-
- 
 
 将各个骨骼相对于其父骨骼摆放好，就行成了一个骨骼层次结构的初始位置，所谓初始是指定义骨骼层次时，那后来呢？后来动画改变了骨骼的相对位置，准确的说一般是改变了骨骼自身的旋转而位置保持不变（特殊情况总是存在，比如雷曼，可以把拳头扔出去的那个家伙），总之骨骼动了，位置变化了。初始位置很重要，因为通过初始位置骨骼层次间的变换，我们确定了骨骼之间的关系，然后在动画中你可以只用旋转。
 
@@ -144,41 +130,26 @@ class Bone
  
 
 有了骨骼类，现在让我们看一下建立骨骼层次的代码，在bone class中增加一个构造函数和两个成员函数：
-
+```
 class Bone
-
 {
-
 public:
+  Bone(float x, float y, float z)
+    :m_pSibling(NULL),m_pFirstChild(NULL),m_pFather(NULL),
 
-Bone(float x, float y, float z)
+  m_x(x),m_y(y),m_z(z){}
 
-:m_pSibling(NULL),m_pFirstChild(NULL),m_pFather(NULL),
+  void SetFirstChild(Bone* pChild)
+  {
+      m_pFirstChild = pChild; m_pFirstChild->m_pFather = this;
+  }
 
-m_x(x),m_y(y),m_z(z){}
-
- 
-
-void SetFirstChild(Bone* pChild)
-
-{
-
-m_pFirstChild = pChild; m_pFirstChild->m_pFather = this;
-
-}
-
- 
-
-void SetSibling(Bone* pSibling)
-
-{
-
-m_pSibling = pSibling; m_pSibling->m_pFather = m_pFather;
-
-}
-
+  void SetSibling(Bone* pSibling
+  {
+      m_pSibling = pSibling; m_pSibling->m_pFather = m_pFather;
+  }
 };
-
+```
  
 
 注意我增加了一个成员变量，Bone* m_pFather，这是指向父骨骼的指针，在这个例子中计算骨骼动画时本不需要这个指针，但我为了画一条从父骨骼关节到子骨骼关节的连线，增加了它，因为每个骨骼只有第一子骨骼的指针，绘制父骨骼时从父到子画线就只能画一条，所以记录每个骨骼的父，在绘制子骨骼时画这根线。
@@ -186,7 +157,7 @@ m_pSibling = pSibling; m_pSibling->m_pFather = m_pFather;
  
 
 有了这个函数，就可以创建骨骼层次了，例如：
-
+```
 Bone* g_boneRoot;
 
 Bone* g_bone1, *g_bone21, *g_bone22;
@@ -218,13 +189,13 @@ void buildBones()
     g_bone21->SetSibling(g_bone22);
 
 }
-
+```
  
 
 接下来是骨骼层次中最核心的部分，更新骨骼！由于动画的作用，某个骨骼的变换（TransformMatrix）变了，这时就要根据新的变换来计算，所以这个过程一般称作UpdateBoneMatrix。因为骨骼的变换都是相对父的，要变换顶点必须使用世界变换矩阵，所以这个过程是根据更新了的某些骨骼的骨骼变换矩阵（TransformMatrix）计算出所有骨骼的世界变换矩阵（也即CombinedMatrix）。在本文的例子中，骨骼只能平移，甚至我们没有用矩阵，所以当有骨骼变动时要做的只是直接计算骨骼的世界坐标，因此函数命名为ComputeWorldPos，相当于UpdateBoneMatrix后再用顶点乘以CombinedMatrix。
 
  
-
+```
 class Bone
 
 {
@@ -256,7 +227,7 @@ class Bone
      }
 
 };
-
+```
 其中的递归调用使用了微软例子的思想。
 
  
@@ -278,7 +249,7 @@ class Bone
 上文曾讨论过，Skinned Mesh中Mesh是作为皮肤使用，蒙在骨骼之上的。为了让普通的Mesh具有蒙皮的功能，必须添加蒙皮信息，即Skin info。我们知道Mesh是由顶点构成的，建模时顶点是定义在模型自身坐标系的，即相对于Mesh原点的，而骨骼动画中决定模型顶点最终世界坐标的是骨骼，所以要让骨骼决定顶点的世界坐标，这就要将顶点和骨骼联系起来，Skin info正是起了这个作用。下面是DEMO中顶点类的定义的代码片段：
 
  
-
+```
 #define MAX_BONE_PER_VERTEX 4
 
 class Vertex
@@ -300,7 +271,7 @@ class Vertex
     float m_boneWeights[MAX_BONE_PER_VERTEX];
 
 };
-
+```
  
 
 顶点的Skin info包含影响该顶点的骨骼数目，指向这些骨骼的指针，这些骨骼作用于该顶点的权重(Skin weight)。由于只是一个简单的例子，这儿没有考虑优化，所以用静态数组存放骨骼指针和权重，且实际引擎中Skin info的定义方式不一定是这样的，但基本原理一致。
@@ -348,7 +319,7 @@ Mesh space是建模时使用的空间，mesh中顶点的位置相对于这个空
  
 
 在本文DEMO中，我们也没有使用矩阵保存Bone Offset，而只用了一个坐标保存偏移位置。
-
+```
 class BoneOffset
 
 {
@@ -358,9 +329,9 @@ public:
     float m_offx, m_offy, m_offz;
 
 };
-
+```
 在Bone class中，有一个方法用来计算Bone Offset
-
+```
 class Bone
 
 {
@@ -396,7 +367,7 @@ public:
     }
 
 };
-
+```
 在ComputeBoneOffset()中，使用计算好的骨骼的世界坐标来计算bone offset,这儿的计算只是取一个负数，在实际引擎中，如果bone offset是一个矩阵，这儿就应该是求逆矩阵，其实由于旋转矩阵是正交的，只要求出旋转矩阵的转置矩阵，并将平移部分取反即可（sorry,这儿错了，平移部分不是简单的取负数，推导一下应该是-dot(R,T)），本文不做讨论了。注意由于我们计算Bone offset时是使用计算好的世界坐标，所以在这之前必须在初始位置时对根骨骼调用ComputeWorldPos()以计算出各个骨骼在初始位置时的世界坐标。
 
  
@@ -410,7 +381,7 @@ public:
  
 
 首先，让我们看看使用单块骨骼对顶点进行作用的过程，以下是DEMO中的相关代码：
-
+```
 class Vertex
 
 {
@@ -442,13 +413,13 @@ public:
     }
 
 };
-
+```
 这个函数使用一块骨骼对顶点进行变换，将顶点从Mesh坐标系变换到世界坐标系，这儿使用了骨骼的Bone Offset Matrix和 Combined Transform Matrix (嗯，我知道这儿没用矩阵，但意思是一样的对吗)
 
  
 
 对于多块骨骼，对每块骨骼执行这个过程并将结果根据权重混合(即vertex blending)就得到顶点最终的世界坐标。进行vertex blending的代码如下：
-
+```
 class Vertex
 
 {
@@ -494,20 +465,19 @@ class Vertex
     }
 
 };
-
+```
 这些函数我都放在Vertex类中了，因为只是一个简单DEMO所以没有特别考虑类结构问题，在BlendVertex()中，遍历影响该顶点的所有骨骼，用每块骨骼计算出顶点的世界坐标，然后使用Skin Weight对这些坐标进行加权平均。tx,ty,tz是某块骨骼作用后顶点的世界坐标乘以权重后的值，这些值相加后就是最终的世界坐标了。
 
  
 
 现在让我们用一个公式回顾一下Vertex blending的整个过程(使用矩阵变换)
-
+```
 Vworld = Vmesh * BoneOffsetMatrix1 * CombindMatrix1 * Weight1
-
 + Vmesh* BoneOffsetMatrix2 * CombinedMatrix2 * Weight2
-
 + …
-
 + Vmesh * BoneOffsetMatrixN * CombindMatrixN * WeightN
+```
+
 
  
 
